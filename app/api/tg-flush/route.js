@@ -1,23 +1,38 @@
-import { NextResponse } from 'next/server';
-import { flush, outboxStatus } from '@/lib/telegram';
-import { currentUser } from '@/lib/auth';
+import { NextResponse } from "next/server";
+import { flush, outboxStatus, clearBlock } from "@/lib/telegram";
+import { currentUser } from "@/lib/auth";
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req) {
+async function allowed(req) {
   const url = new URL(req.url);
-  const secret = process.env.CRON_SECRET || process.env.SESSION_SECRET || '';
-  const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  let allowed = !!secret && (bearer === secret || url.searchParams.get('key') === secret);
-  if (!allowed) {
-    try {
-      const user = await currentUser();
-      allowed = !!user && user.role === 'admin';
-    } catch {}
+  const secret = process.env.CRON_SECRET || process.env.SESSION_SECRET || "";
+  const bearer = (req.headers.get("authorization") || "").replace(
+    /^Bearer\s+/i,
+    "",
+  );
+  if (secret && (bearer === secret || url.searchParams.get("key") === secret))
+    return true;
+  try {
+    const user = await currentUser();
+    return !!user && user.role === "admin";
+  } catch {
+    return false;
   }
-  if (!allowed) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
-  const { sent } = await flush(50);
-  return NextResponse.json({ ok: true, sent, pending: await outboxStatus() });
+}
+
+export async function GET(req) {
+  if (!(await allowed(req)))
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  clearBlock();
+  const started = Date.now();
+  let sent = 0;
+  for (let i = 0; i < 6 && Date.now() - started < 20000; i++) {
+    const r = await flush(10);
+    sent += r.sent;
+    if (!r.sent) break;
+  }
+  return NextResponse.json({ sent, outbox: await outboxStatus() });
 }
