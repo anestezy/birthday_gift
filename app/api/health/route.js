@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, friendly, supabaseHost } from '@/lib/db';
+import { db, friendly, supabaseHost, dnsProbe } from '@/lib/db';
 import { tgCheck, tgStatus, outboxStatus, resolveCreds, getLastError } from '@/lib/telegram';
 import { OPEN_AT_ISO } from '@/lib/data';
 
@@ -18,6 +18,7 @@ export async function GET() {
     },
     supabaseHost: supabaseHost(),
     expectedHost: 'ysxgnqbvbtwbpcfqqkzm.supabase.co',
+    dns: null,
     openAt: OPEN_AT_ISO,
     serverNow: new Date().toISOString(),
     supabase: 'не проверено',
@@ -28,6 +29,7 @@ export async function GET() {
     tgLastError: getLastError() || null,
     outbox: 'не проверено',
   };
+  try { report.dns = await dnsProbe(); } catch (e) { report.dns = { error: friendly(e) }; }
   const names = ['chapters', 'questions', 'app_users', 'app_sessions', 'chapter_progress', 'question_attempts', 'tg_outbox', 'app_settings'];
   const results = await Promise.all(names.map(async t => {
     try {
@@ -36,7 +38,8 @@ export async function GET() {
     } catch (e) { return [t, friendly(e)]; }
   }));
   report.tables = Object.fromEntries(results);
-  report.supabase = results.every(([, v]) => String(v).startsWith('ok')) ? 'подключение ok' : friendly(new Error(results.find(([, v]) => !String(v).startsWith('ok'))[1]));
+  const bad = results.find(([, v]) => !String(v).startsWith('ok'));
+  report.supabase = bad ? bad[1] : 'подключение ok';
   try { report.telegram = await tgCheck(); } catch (e) { report.telegram = friendly(e); }
   try { report.outbox = await outboxStatus(); } catch (e) { report.outbox = friendly(e); }
   return NextResponse.json(report, { status: 200 });
