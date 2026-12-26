@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, friendly, supabaseHost, dnsProbe } from '@/lib/db';
+import { db, friendly, supabaseHost, supabaseUrl, dnsProbe } from '@/lib/db';
 import { tgCheck, tgStatus, outboxStatus, resolveCreds, getLastError } from '@/lib/telegram';
 import { OPEN_AT_ISO } from '@/lib/data';
 
@@ -16,8 +16,8 @@ export async function GET() {
       TG_BOT_TOKEN: !!(process.env.TG_BOT_TOKEN || '').trim(),
       TG_CHAT_ID: !!(process.env.TG_CHAT_ID || '').trim(),
     },
+    supabaseUrl: supabaseUrl(),
     supabaseHost: supabaseHost(),
-    expectedHost: 'ysxgnqbvbtwbpcfqqkzm.supabase.co',
     dns: null,
     openAt: OPEN_AT_ISO,
     serverNow: new Date().toISOString(),
@@ -28,6 +28,7 @@ export async function GET() {
     tgChat: { value: creds.chat || '(пусто)', source: creds.source },
     tgLastError: getLastError() || null,
     outbox: 'не проверено',
+    hint: 'Сравни supabaseUrl дословно с URL из кнопки Copy в дашборде Supabase (Project Overview). Отличается — вставь скопированное в SUPABASE_URL (Vercel и .env.local) и Redeploy. Совпадает и NXDOMAIN — проект Paused/удалён: Restore project в дашборде.',
   };
   try { report.dns = await dnsProbe(); } catch (e) { report.dns = { error: friendly(e) }; }
   const names = ['chapters', 'questions', 'app_users', 'app_sessions', 'chapter_progress', 'question_attempts', 'tg_outbox', 'app_settings'];
