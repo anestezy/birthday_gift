@@ -9,6 +9,7 @@ import {
   urlInvisibleChars,
   urlEscaped,
   dnsProbe,
+  originsInfo,
 } from "@/lib/db";
 import {
   tgCheck,
@@ -42,6 +43,7 @@ export async function GET() {
     urlInvisibleChars: urlInvisibleChars(),
     supabaseUrlClean: supabaseUrlClean(),
     supabaseUrlNormalized: supabaseUrlNormalized(),
+    origins: originsInfo(),
     supabaseHost: supabaseHost(),
     dns: null,
     openAt: OPEN_AT_ISO,
