@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, friendly, supabaseHost, supabaseUrl, dnsProbe } from '@/lib/db';
+import { db, friendly, supabaseHost, supabaseUrl, supabaseUrlNormalized, dnsProbe } from '@/lib/db';
 import { tgCheck, tgStatus, outboxStatus, resolveCreds, getLastError } from '@/lib/telegram';
 import { OPEN_AT_ISO } from '@/lib/data';
 
@@ -9,14 +9,18 @@ export const maxDuration = 60;
 
 export async function GET() {
   const creds = await resolveCreds();
+  const raw = supabaseUrl();
+  const norm = supabaseUrlNormalized();
   const report = {
     env: {
-      SUPABASE_URL: !!(process.env.SUPABASE_URL || '').trim(),
+      SUPABASE_URL: !!raw,
       SUPABASE_SERVICE_ROLE_KEY: !!(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '').trim(),
       TG_BOT_TOKEN: !!(process.env.TG_BOT_TOKEN || '').trim(),
       TG_CHAT_ID: !!(process.env.TG_CHAT_ID || '').trim(),
     },
-    supabaseUrl: supabaseUrl(),
+    supabaseUrl: raw,
+    supabaseUrlNormalized: norm,
+    urlHadExtraPath: raw !== norm,
     supabaseHost: supabaseHost(),
     dns: null,
     openAt: OPEN_AT_ISO,
@@ -28,14 +32,15 @@ export async function GET() {
     tgChat: { value: creds.chat || '(пусто)', source: creds.source },
     tgLastError: getLastError() || null,
     outbox: 'не проверено',
-    hint: 'Сравни supabaseUrl дословно с URL из кнопки Copy в дашборде Supabase (Project Overview). Отличается — вставь скопированное в SUPABASE_URL (Vercel и .env.local) и Redeploy. Совпадает и NXDOMAIN — проект Paused/удалён: Restore project в дашборде.',
+    hint: 'SUPABASE_URL принимается в любой форме (корень или /rest/v1/) — путь обрезается автоматически. chapters=5 и questions=50 появляются после первого входа. tgChat.source=env с id бота — исправится через /api/tg-setup?adopt=auto.',
   };
   try { report.dns = await dnsProbe(); } catch (e) { report.dns = { error: friendly(e) }; }
   const names = ['chapters', 'questions', 'app_users', 'app_sessions', 'chapter_progress', 'question_attempts', 'tg_outbox', 'app_settings'];
   const results = await Promise.all(names.map(async t => {
     try {
-      const { count, error } = await db().from(t).select('*', { count: 'exact', head: true });
-      return [t, error ? friendly(error) : `ok (${count} строк)`];
+      const { count, error } = await db().from(t).select('*', { count: 'exact' }).limit(0);
+      if (error) return [t, friendly(error)];
+      return [t, `ok (${count === null ? '?' : count} строк)`];
     } catch (e) { return [t, friendly(e)]; }
   }));
   report.tables = Object.fromEntries(results);
