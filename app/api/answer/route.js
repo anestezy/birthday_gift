@@ -1,0 +1,20 @@
+import { NextResponse } from 'next/server';
+import { friendly } from '@/lib/db';
+import { currentUser } from '@/lib/auth';
+import { submitAnswer } from '@/lib/game';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function POST(req) {
+  try {
+    const user = await currentUser();
+    if (!user) return NextResponse.json({ error: 'auth' }, { status: 401 });
+    const { answer } = await req.json();
+    const { status, body } = await submitAnswer(user, answer);
+    return NextResponse.json(body, { status });
+  } catch (e) {
+    console.error('[answer]', e);
+    return NextResponse.json({ error: friendly(e) }, { status: 500 });
+  }
+}
