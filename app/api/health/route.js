@@ -26,7 +26,6 @@ export const maxDuration = 60;
 export async function GET() {
   const creds = await resolveCreds();
   const raw = supabaseUrl();
-  const norm = supabaseUrlNormalized();
   const report = {
     env: {
       SUPABASE_URL: !!raw,
@@ -42,7 +41,7 @@ export async function GET() {
     urlEscaped: urlEscaped(),
     urlInvisibleChars: urlInvisibleChars(),
     supabaseUrlClean: supabaseUrlClean(),
-    supabaseUrlNormalized: norm,
+    supabaseUrlNormalized: supabaseUrlNormalized(),
     supabaseHost: supabaseHost(),
     dns: null,
     openAt: OPEN_AT_ISO,
@@ -54,7 +53,6 @@ export async function GET() {
     tgChat: { value: creds.chat || "(пусто)", source: creds.source },
     tgLastError: getLastError() || null,
     outbox: "не проверено",
-    hint: "urlInvisibleChars>0 — значение содержало невидимые символы, код их вычистил. Если NXDOMAIN остаётся при 0 — вставь в SUPABASE_URL значение строки 1 локального .env.local ДОСЛОВНО (вместе с /rest/v1/, путь обрезается сам) и Redeploy. Если и локально NXDOMAIN — проект Paused/удалён: Restore project в дашборде Supabase.",
   };
   try {
     report.dns = await dnsProbe();
@@ -79,7 +77,7 @@ export async function GET() {
           .select("*", { count: "exact" })
           .limit(0);
         if (error) return [t, friendly(error)];
-        return [t, `ok (${count === null ? "?" : count} строк)`];
+        return [t, "ok (" + (count === null ? "?" : count) + " строк)"];
       } catch (e) {
         return [t, friendly(e)];
       }
