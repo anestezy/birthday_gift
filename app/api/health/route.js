@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { db, friendly, supabaseHost } from '@/lib/db';
-import { tgCheck, tgSendNow, tgStatus, outboxStatus, resolveCreds, getLastError } from '@/lib/telegram';
+import { tgCheck, tgStatus, outboxStatus, resolveCreds, getLastError } from '@/lib/telegram';
 import { OPEN_AT_ISO } from '@/lib/data';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
-export async function GET(req) {
+export async function GET() {
   const creds = await resolveCreds();
   const report = {
     env: {
@@ -27,19 +28,16 @@ export async function GET(req) {
     tgLastError: getLastError() || null,
     outbox: 'не проверено',
   };
-  try {
-    for (const t of ['chapters', 'questions', 'app_users', 'app_sessions', 'chapter_progress', 'question_attempts', 'tg_outbox', 'app_settings']) {
+  const names = ['chapters', 'questions', 'app_users', 'app_sessions', 'chapter_progress', 'question_attempts', 'tg_outbox', 'app_settings'];
+  const results = await Promise.all(names.map(async t => {
+    try {
       const { count, error } = await db().from(t).select('*', { count: 'exact', head: true });
-      report.tables[t] = error ? friendly(error) : `ok (${count} строк)`;
-    }
-    report.supabase = 'подключение ok';
-  } catch (e) {
-    report.supabase = friendly(e);
-  }
-  report.telegram = await tgCheck();
-  report.outbox = await outboxStatus();
-  if (new URL(req.url).searchParams.get('tg') === '1') {
-    report.testMessage = (await tgSendNow('🧪 <b>Тестовое сообщение</b>\nЛоги birthday-express работают ✅')) ? 'отправлено' : ('НЕ отправлено: ' + getLastError());
-  }
+      return [t, error ? friendly(error) : `ok (${count} строк)`];
+    } catch (e) { return [t, friendly(e)]; }
+  }));
+  report.tables = Object.fromEntries(results);
+  report.supabase = results.every(([, v]) => String(v).startsWith('ok')) ? 'подключение ok' : friendly(new Error(results.find(([, v]) => !String(v).startsWith('ok'))[1]));
+  try { report.telegram = await tgCheck(); } catch (e) { report.telegram = friendly(e); }
+  try { report.outbox = await outboxStatus(); } catch (e) { report.outbox = friendly(e); }
   return NextResponse.json(report, { status: 200 });
 }

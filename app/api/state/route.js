@@ -2,16 +2,15 @@ import { NextResponse } from 'next/server';
 import { friendly } from '@/lib/db';
 import { currentUser } from '@/lib/auth';
 import { buildState } from '@/lib/game';
-import { kickFlush } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 export async function GET() {
   try {
     const user = await currentUser();
     if (!user) return NextResponse.json({ error: 'auth' }, { status: 401 });
-    kickFlush();
     return NextResponse.json(await buildState(user));
   } catch (e) {
     console.error('[state]', e);
